@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,14 @@ func (m *Manager) Start(ctx context.Context, maxConcurrent int) {
 	if maxConcurrent <= 0 {
 		maxConcurrent = 4
 	}
+	if err := os.MkdirAll(m.dataDir, 0o755); err == nil {
+		if matches, globErr := filepath.Glob(filepath.Join(m.dataDir, "url-importer-spool-*")); globErr == nil {
+			for _, p := range matches {
+				_ = os.Remove(p)
+			}
+		}
+	}
+
 	for i := 0; i < maxConcurrent; i++ {
 		m.wg.Add(1)
 		go m.workerLoop(ctx)

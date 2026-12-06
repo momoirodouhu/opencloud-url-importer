@@ -77,3 +77,44 @@ func TestStreamToTUS(t *testing.T) {
 		t.Fatalf("received = %q, want %q", string(received), "hello world")
 	}
 }
+
+func TestAppTokenCreateListDelete(t *testing.T) {
+	var createdLabel string
+	var deletedToken string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/auth-app/tokens":
+			createdLabel = r.URL.Query().Get("label")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"token":"plaintext-secret","label":"` + createdLabel + `"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/auth-app/tokens":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`[{"token":"uuid-1234","label":"` + createdLabel + `"}]`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/auth-app/tokens":
+			deletedToken = r.URL.Query().Get("token")
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client := NewClient(srv.URL, 5*time.Second)
+	tok, err := client.CreateAppToken(context.Background(), "oidc-jwt", "24h")
+	if err != nil {
+		t.Fatalf("CreateAppToken: %v", err)
+	}
+	if !strings.HasPrefix(createdLabel, "opencloud-url-importer (TUS upload") {
+		t.Fatalf("unexpected label %q", createdLabel)
+	}
+	if tok.Token != "plaintext-secret" || tok.ID != "uuid-1234" {
+		t.Fatalf("unexpected token struct: %+v", tok)
+	}
+	if err := client.DeleteAppToken(context.Background(), "oidc-jwt", tok.ID); err != nil {
+		t.Fatalf("DeleteAppToken: %v", err)
+	}
+	if deletedToken != "uuid-1234" {
+		t.Fatalf("deletedToken = %q, want uuid-1234", deletedToken)
+	}
+}

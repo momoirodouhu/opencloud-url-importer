@@ -47,7 +47,7 @@ func (c *Client) CreateTUSSession(
 	encodedName := base64.StdEncoding.EncodeToString([]byte(filename))
 	req.Header.Set("Upload-Metadata", "filename "+encodedName)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.tusClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("TUS POST failed: %w", err)
 	}
@@ -73,7 +73,7 @@ func (c *Client) GetTUSOffset(ctx context.Context, basicUser, appToken, tusURL s
 	req.Header.Set("Authorization", basicAuthHeader(basicUser, appToken))
 	req.Header.Set("Tus-Resumable", "1.0.0")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.tusClient.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("TUS HEAD failed: %w", err)
 	}
@@ -115,7 +115,7 @@ func (c *Client) UploadTUSChunk(
 	req.Header.Set("Upload-Offset", strconv.FormatInt(offset, 10))
 	req.Header.Set("Content-Type", "application/offset+octet-stream")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.tusClient.Do(req)
 	if err != nil {
 		return offset, fmt.Errorf("TUS PATCH failed: %w", err)
 	}

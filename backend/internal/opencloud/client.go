@@ -2,11 +2,14 @@ package opencloud
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,18 +23,38 @@ var (
 	ErrNotFound = errors.New("opencloud resource not found")
 )
 
+const tusResponseHeaderTimeout = 10 * time.Minute
+
 // Client communicates with OpenCloud's Graph, OCS, auth-app, and TUS endpoints.
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
+	tusClient  *http.Client
 }
 
 // NewClient creates an OpenCloud client targeting baseURL (e.g. http://opencloud:9200).
 func NewClient(baseURL string, timeout time.Duration) *Client {
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	tusTransport := &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout:   15 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: tusResponseHeaderTimeout,
+		IdleConnTimeout:       90 * time.Second,
+	}
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		httpClient: &http.Client{
 			Timeout: timeout,
+		},
+		// TUS PATCH for large (>1GB) files can block on final server-side assembly
+		// before returning 204; avoid the short total Timeout used for metadata calls.
+		tusClient: &http.Client{
+			Transport: tusTransport,
 		},
 	}
 }
@@ -80,7 +103,8 @@ type AppToken struct {
 	ID             string `json:"id"`
 	Token          string `json:"token"`
 	Label          string `json:"label"`
-	ExpirationDate string `json:"expirationDate"`
+	ExpirationDate string `json:"expiration_date"`
+	CreatedDate    string `json:"created_date"`
 }
 
 // GetMe validates the OIDC Bearer token via GET /graph/v1.0/me.
@@ -152,12 +176,17 @@ func (c *Client) GetTUSSupport(ctx context.Context) (TUSSupport, error) {
 	return payload.OCS.Data.Capabilities.Files.TUSSupport, nil
 }
 
-// CreateAppToken issues an App Token via POST /auth-app/tokens?expiry=<expiry>.
+// CreateAppToken issues an App Token via POST /auth-app/tokens?expiry=<expiry>&label=<label>
+// and resolves its revocation UUID via GET /auth-app/tokens when needed.
 func (c *Client) CreateAppToken(ctx context.Context, bearerToken, expiry string) (AppToken, error) {
-	endpoint := c.baseURL + "/auth-app/tokens"
+	label := fmt.Sprintf("opencloud-url-importer (TUS upload %s)", shortRandomHex())
+	q := url.Values{}
 	if expiry != "" {
-		endpoint += "?expiry=" + url.QueryEscape(expiry)
+		q.Set("expiry", expiry)
 	}
+	q.Set("label", label)
+
+	endpoint := c.baseURL + "/auth-app/tokens?" + q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
 		return AppToken{}, err
@@ -182,15 +211,54 @@ func (c *Client) CreateAppToken(ctx context.Context, bearerToken, expiry string)
 	if tok.Token == "" {
 		return AppToken{}, errors.New("/auth-app/tokens returned empty token")
 	}
+
+	// OpenCloud auth-app returns the plaintext secret on POST without the revocation UUID;
+	// look up the UUID from GET /auth-app/tokens by matching the unique label.
+	if tok.ID == "" {
+		if listed, listErr := c.ListAppTokens(ctx, bearerToken); listErr == nil {
+			for _, item := range listed {
+				if item.Label == label && item.Token != "" {
+					tok.ID = item.Token
+					break
+				}
+			}
+		}
+	}
 	return tok, nil
 }
 
-// DeleteAppToken revokes an App Token via DELETE /auth-app/tokens?id=<tokenID>.
+// ListAppTokens returns existing App Token metadata (where Token holds the revocation UUID).
+func (c *Client) ListAppTokens(ctx context.Context, bearerToken string) ([]AppToken, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/auth-app/tokens", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+bearerToken)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("GET /auth-app/tokens failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if err := checkStatus(resp, http.StatusOK); err != nil {
+		return nil, err
+	}
+
+	var tokens []AppToken
+	if err := json.NewDecoder(resp.Body).Decode(&tokens); err != nil {
+		return nil, fmt.Errorf("decode GET /auth-app/tokens: %w", err)
+	}
+	return tokens, nil
+}
+
+// DeleteAppToken revokes an App Token via DELETE /auth-app/tokens?token=<tokenID>.
 func (c *Client) DeleteAppToken(ctx context.Context, bearerToken, tokenID string) error {
 	if tokenID == "" {
 		return nil
 	}
-	endpoint := c.baseURL + "/auth-app/tokens?id=" + url.QueryEscape(tokenID)
+	endpoint := c.baseURL + "/auth-app/tokens?token=" + url.QueryEscape(tokenID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, endpoint, nil)
 	if err != nil {
 		return err
@@ -207,6 +275,12 @@ func (c *Client) DeleteAppToken(ctx context.Context, bearerToken, tokenID string
 		return nil
 	}
 	return readAPIError(resp)
+}
+
+func shortRandomHex() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func basicAuthHeader(username, appToken string) string {
