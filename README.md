@@ -2,6 +2,9 @@
 
 OpenCloud Web UI 上から外部 URL（`http` / `https`）を指定し、サーバー間ストリーミング転送（TUS 再開可能アップロード対応）でファイルを直接保存するための Web Extension ＋ 中継バックエンドです。
 
+> [!IMPORTANT]
+> これは完全AI生成な個人的ツールに過ぎないことに気をつけてください。一切の保証は存在しません。
+
 ## 主な機能
 
 - **OpenCloud Web UI 統合**
