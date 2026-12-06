@@ -2,7 +2,7 @@
   "external_apps": [
     {
       "id": "url-importer",
-      "path": "/apps/url-importer/index.js"
+      "path": "/apps/url-importer/js/remoteEntry.mjs"
     }
   ]
 }

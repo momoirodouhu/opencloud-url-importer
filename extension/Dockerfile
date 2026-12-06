@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run typecheck && npm run build
+RUN npm run typecheck && npm run build && cp dist/js/remoteEntry-*.mjs dist/js/remoteEntry.mjs
 
 FROM nginx:1.27-alpine
 COPY --from=builder /src/dist /usr/share/nginx/html

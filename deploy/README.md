@@ -16,7 +16,7 @@ OpenCloud の `web.config.json`（`WEB_UI_CONFIG` 等）に [web.config.example.
   "external_apps": [
     {
       "id": "url-importer",
-      "path": "/apps/url-importer/index.js"
+      "path": "/apps/url-importer/js/remoteEntry.mjs"
     }
   ]
 }
