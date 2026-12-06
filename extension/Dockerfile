@@ -10,5 +10,6 @@ COPY . .
 RUN npm run typecheck && npm run build && cp dist/js/remoteEntry-*.mjs dist/js/remoteEntry.mjs
 
 FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /src/dist /usr/share/nginx/html
 EXPOSE 80
