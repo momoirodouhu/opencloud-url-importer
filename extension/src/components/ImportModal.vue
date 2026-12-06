@@ -25,6 +25,26 @@
               type="text"
               placeholder="/ (例: /Inbox)"
             />
+            <div v-if="canGoUp || folderSuggestions.length > 0 || loadingFolders" class="ui-folder-chips">
+              <button
+                v-if="canGoUp"
+                type="button"
+                class="ui-chip ui-chip-up"
+                @click="goUpFolder"
+              >
+                ↑ 上へ
+              </button>
+              <span v-if="loadingFolders" class="ui-chip-hint">フォルダ取得中...</span>
+              <button
+                v-for="folder in folderSuggestions"
+                :key="folder.path"
+                type="button"
+                class="ui-chip"
+                @click="selectFolder(folder.path)"
+              >
+                📁 {{ folder.name }}
+              </button>
+            </div>
           </div>
 
           <div class="ui-field">
@@ -66,11 +86,17 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useSpacesStore } from '@opencloud-eu/web-pkg'
+import { useClientService, useSpacesStore } from '@opencloud-eu/web-pkg'
 import { useUrlImporter } from '../composables/useUrlImporter'
+
+interface FolderOption {
+  name: string
+  path: string
+}
 
 const { modalOpen, modalTarget, closeImportModal, submitJob } = useUrlImporter()
 const spacesStore = useSpacesStore()
+const clientService = useClientService()
 
 const availableSpaces = computed(() => spacesStore.spaces ?? [])
 const selectedSpaceId = ref('')
@@ -80,23 +106,106 @@ const filenameInput = ref('')
 const submitting = ref(false)
 const errorMsg = ref('')
 
+const folderSuggestions = ref<FolderOption[]>([])
+const loadingFolders = ref(false)
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let fetchSeq = 0
+
+const canGoUp = computed(() => {
+  const cleaned = targetPathInput.value.replace(/\/+$/, '')
+  return cleaned !== '' && cleaned !== '/'
+})
+
 watch(modalOpen, (open) => {
   if (open) {
     errorMsg.value = ''
     selectedSpaceId.value =
       modalTarget.value.spaceId || spacesStore.personalSpace?.id || availableSpaces.value[0]?.id || ''
-    targetPathInput.value = modalTarget.value.targetPath || '/'
+    const initialPath = modalTarget.value.targetPath || '/'
+    targetPathInput.value = initialPath.endsWith('/') ? initialPath : `${initialPath}/`
+    scheduleFolderFetch()
   }
 })
+
+watch([selectedSpaceId, targetPathInput], () => {
+  if (modalOpen.value) {
+    scheduleFolderFetch()
+  }
+})
+
+function scheduleFolderFetch() {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    void loadFolderSuggestions()
+  }, 180)
+}
+
+async function loadFolderSuggestions() {
+  const space = availableSpaces.value.find((s) => s.id === selectedSpaceId.value)
+  if (!space) {
+    folderSuggestions.value = []
+    return
+  }
+
+  const raw = targetPathInput.value || '/'
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`
+
+  let listPath = '/'
+  let filterPrefix = ''
+  if (normalized.endsWith('/')) {
+    listPath = normalized === '/' ? '/' : normalized.slice(0, -1)
+  } else {
+    const lastSlash = normalized.lastIndexOf('/')
+    listPath = lastSlash <= 0 ? '/' : normalized.slice(0, lastSlash)
+    filterPrefix = normalized.slice(lastSlash + 1).toLowerCase()
+  }
+
+  const seq = ++fetchSeq
+  loadingFolders.value = true
+  try {
+    const res = await clientService.webdav.listFiles(space, { path: listPath })
+    if (seq !== fetchSeq) return
+    const dirs = (res.children ?? [])
+      .filter((item): item is typeof item & { name: string } => item.type === 'folder' && Boolean(item.name))
+      .filter((item) => !filterPrefix || item.name.toLowerCase().startsWith(filterPrefix))
+      .slice(0, 20)
+      .map((item) => ({
+        name: item.name,
+        path: listPath === '/' ? `/${item.name}/` : `${listPath}/${item.name}/`
+      }))
+    folderSuggestions.value = dirs
+  } catch {
+    if (seq === fetchSeq) {
+      folderSuggestions.value = []
+    }
+  } finally {
+    if (seq === fetchSeq) {
+      loadingFolders.value = false
+    }
+  }
+}
+
+function selectFolder(path: string) {
+  targetPathInput.value = path
+}
+
+function goUpFolder() {
+  const cleaned = (targetPathInput.value || '/').replace(/\/+$/, '')
+  const idx = cleaned.lastIndexOf('/')
+  targetPathInput.value = idx <= 0 ? '/' : `${cleaned.slice(0, idx)}/`
+}
 
 async function onSubmit() {
   if (!urlInput.value || !selectedSpaceId.value) return
   submitting.value = true
   errorMsg.value = ''
   try {
-    const normalizedPath = targetPathInput.value.startsWith('/')
+    let normalizedPath = targetPathInput.value.startsWith('/')
       ? targetPathInput.value
       : `/${targetPathInput.value}`
+    if (normalizedPath.length > 1) {
+      normalizedPath = normalizedPath.replace(/\/+$/, '')
+    }
     await submitJob({
       url: urlInput.value,
       spaceId: selectedSpaceId.value,
@@ -177,6 +286,34 @@ async function onSubmit() {
   font-size: 14px;
   background: var(--oc-role-surface, #ffffff);
   color: var(--oc-role-on-surface, #0f172a);
+}
+.ui-folder-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  overflow-y: auto;
+  padding-top: 2px;
+}
+.ui-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--oc-role-outline-variant, #cbd5e1);
+  background: var(--oc-role-secondary-container, #f1f5f9);
+  color: var(--oc-role-on-secondary-container, #0f172a);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ui-chip:hover {
+  border-color: var(--oc-role-primary, #2563eb);
+}
+.ui-chip-up {
+  background: transparent;
+}
+.ui-chip-hint {
+  font-size: 12px;
+  color: var(--oc-role-on-surface-variant, #64748b);
+  align-self: center;
 }
 .ui-error {
   margin: 0;
