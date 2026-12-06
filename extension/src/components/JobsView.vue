@@ -45,7 +45,7 @@
           </div>
         </div>
 
-        <div class="ui-job-url">{{ job.url }}</div>
+        <div class="ui-job-url">{{ maskUrlCredentials(job.url) }}</div>
         <div class="ui-job-dest">保存先: {{ spaceLabel(job.spaceId) }} {{ job.targetPath || '/' }}</div>
 
         <div class="ui-progress-row">
@@ -71,7 +71,13 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useSpacesStore } from '@opencloud-eu/web-pkg'
-import { formatBytes, isActiveStatus, jobStatusLabel, useUrlImporter } from '../composables/useUrlImporter'
+import {
+  formatBytes,
+  isActiveStatus,
+  jobStatusLabel,
+  maskUrlCredentials,
+  useUrlImporter
+} from '../composables/useUrlImporter'
 import type { ImportJob } from '../types'
 
 const { jobs, loading, fetchJobs, resumeJob, cancelOrDeleteJob, openImportModal, connectSSE } =
@@ -169,10 +175,13 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1 1 0%;
   min-width: 0;
+  overflow: hidden;
 }
 .ui-job-name {
   color: var(--oc-role-on-surface, #0f172a);
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

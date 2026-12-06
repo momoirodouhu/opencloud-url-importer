@@ -45,6 +45,10 @@ export function isActiveStatus(status: ImportJob['status']): boolean {
   return status === 'queued' || status === 'spooling' || status === 'uploading'
 }
 
+export function maskUrlCredentials(rawUrl: string): string {
+  return rawUrl.replace(/^(https?:\/\/[^/:@\s]+):([^/@\s]+)@/i, '$1:****@')
+}
+
 function getToken(): string {
   const authStore = useAuthStore()
   return authStore.accessToken || ''
@@ -53,7 +57,8 @@ function getToken(): string {
 function notify(title: string, desc: string, status: 'success' | 'warning' | 'danger') {
   try {
     const messages = useMessages()
-    messages.showMessage({ title, desc, status, timeout: 6000 })
+    const timeout = status === 'success' ? 5 : 15
+    messages.showMessage({ title, desc, status, timeout })
   } catch {
     // Ignore if messages store is unavailable outside app runtime.
   }
