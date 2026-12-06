@@ -23,7 +23,7 @@
       <div v-for="job in jobs" :key="job.id" class="ui-job-card">
         <div class="ui-job-top">
           <div class="ui-job-title">
-            <strong>{{ job.filename }}</strong>
+            <strong class="ui-job-name">{{ job.filename }}</strong>
             <span class="ui-badge" :class="`status-${job.status}`">{{ jobStatusLabel(job.status) }}</span>
           </div>
           <div class="ui-job-actions">
@@ -46,7 +46,7 @@
         </div>
 
         <div class="ui-job-url">{{ job.url }}</div>
-        <div class="ui-job-dest">保存先: {{ job.spaceId }} {{ job.targetPath || '/' }}</div>
+        <div class="ui-job-dest">保存先: {{ spaceLabel(job.spaceId) }} {{ job.targetPath || '/' }}</div>
 
         <div class="ui-progress-row">
           <div class="ui-progress-track">
@@ -76,9 +76,13 @@ import type { ImportJob } from '../types'
 
 const { jobs, loading, fetchJobs, resumeJob, cancelOrDeleteJob, openImportModal, connectSSE } =
   useUrlImporter()
+const spacesStore = useSpacesStore()
+
+function spaceLabel(spaceId: string): string {
+  return spacesStore.spaces?.find((s) => s.id === spaceId)?.name || spaceId
+}
 
 function openDefaultModal() {
-  const spacesStore = useSpacesStore()
   const personal = spacesStore.personalSpace
   openImportModal({
     spaceId: personal?.id || '',
@@ -110,6 +114,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-jobs-header {
   display: flex;
@@ -121,11 +126,12 @@ onMounted(() => {
 .ui-jobs-header h1 {
   margin: 0;
   font-size: 22px;
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-subtitle {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #64748b;
+  color: var(--oc-role-on-surface-variant, #64748b);
 }
 .ui-header-actions {
   display: flex;
@@ -134,9 +140,9 @@ onMounted(() => {
 .ui-empty {
   padding: 32px;
   text-align: center;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--oc-role-outline, #cbd5e1);
   border-radius: 8px;
-  color: #64748b;
+  color: var(--oc-role-on-surface-variant, #64748b);
 }
 .ui-jobs-list {
   display: flex;
@@ -146,8 +152,9 @@ onMounted(() => {
 .ui-job-card {
   padding: 14px 16px;
   border-radius: 8px;
-  border: 1px solid var(--oc-color-border, #e2e8f0);
-  background: var(--oc-color-background-default, #ffffff);
+  border: 1px solid var(--oc-role-outline-variant, #e2e8f0);
+  background: var(--oc-role-surface, #ffffff);
+  color: var(--oc-role-on-surface, #0f172a);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -162,16 +169,26 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+.ui-job-name {
+  color: var(--oc-role-on-surface, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ui-job-actions {
   display: flex;
   gap: 8px;
+  flex-shrink: 0;
 }
 .ui-badge {
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #e2e8f0;
+  background: var(--oc-role-secondary-container, #e2e8f0);
+  color: var(--oc-role-on-secondary-container, #0f172a);
+  white-space: nowrap;
 }
 .ui-badge.status-completed {
   background: #dcfce7;
@@ -193,7 +210,7 @@ onMounted(() => {
 .ui-job-url,
 .ui-job-dest {
   font-size: 12px;
-  color: #64748b;
+  color: var(--oc-role-on-surface-variant, #64748b);
   word-break: break-all;
 }
 .ui-progress-row {
@@ -204,13 +221,13 @@ onMounted(() => {
 .ui-progress-track {
   flex: 1;
   height: 6px;
-  background: #e2e8f0;
+  background: var(--oc-role-outline-variant, #e2e8f0);
   border-radius: 999px;
   overflow: hidden;
 }
 .ui-progress-fill {
   height: 100%;
-  background: #2563eb;
+  background: var(--oc-role-primary, #2563eb);
   transition: width 0.25s ease;
 }
 .ui-progress-fill.is-indeterminate {
@@ -219,7 +236,7 @@ onMounted(() => {
 }
 .ui-bytes {
   font-size: 12px;
-  color: #475569;
+  color: var(--oc-role-on-surface-variant, #475569);
   min-width: 110px;
   text-align: right;
 }
@@ -237,12 +254,12 @@ onMounted(() => {
 }
 .ui-btn-secondary {
   background: transparent;
-  border-color: var(--oc-color-border, #cbd5e1);
-  color: inherit;
+  border-color: var(--oc-role-outline, #cbd5e1);
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-btn-primary {
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--oc-role-primary, #2563eb);
+  color: var(--oc-role-on-primary, #ffffff);
 }
 @keyframes ui-slide {
   0% {

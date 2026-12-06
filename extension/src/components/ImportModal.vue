@@ -9,11 +9,22 @@
 
         <form class="ui-modal-body" @submit.prevent="onSubmit">
           <div class="ui-field">
-            <label>保存先</label>
-            <div class="ui-target-preview">
-              {{ modalTarget.spaceName || modalTarget.spaceId || 'スペース未選択' }} :
-              <code>{{ modalTarget.targetPath || '/' }}</code>
-            </div>
+            <label for="ui-space-select">保存先スペース</label>
+            <select id="ui-space-select" v-model="selectedSpaceId" required>
+              <option v-for="space in availableSpaces" :key="space.id" :value="space.id">
+                {{ space.name || space.id }}
+              </option>
+            </select>
+          </div>
+
+          <div class="ui-field">
+            <label for="ui-target-path">保存先フォルダパス</label>
+            <input
+              id="ui-target-path"
+              v-model.trim="targetPathInput"
+              type="text"
+              placeholder="/ (例: /Inbox)"
+            />
           </div>
 
           <div class="ui-field">
@@ -43,7 +54,7 @@
             <button type="button" class="ui-btn ui-btn-secondary" @click="closeImportModal">
               キャンセル
             </button>
-            <button type="submit" class="ui-btn ui-btn-primary" :disabled="submitting || !modalTarget.spaceId">
+            <button type="submit" class="ui-btn ui-btn-primary" :disabled="submitting || !selectedSpaceId">
               {{ submitting ? '投入中...' : 'インポート開始' }}
             </button>
           </div>
@@ -54,11 +65,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useSpacesStore } from '@opencloud-eu/web-pkg'
 import { useUrlImporter } from '../composables/useUrlImporter'
 
 const { modalOpen, modalTarget, closeImportModal, submitJob } = useUrlImporter()
+const spacesStore = useSpacesStore()
 
+const availableSpaces = computed(() => spacesStore.spaces ?? [])
+const selectedSpaceId = ref('')
+const targetPathInput = ref('/')
 const urlInput = ref('')
 const filenameInput = ref('')
 const submitting = ref(false)
@@ -67,18 +83,24 @@ const errorMsg = ref('')
 watch(modalOpen, (open) => {
   if (open) {
     errorMsg.value = ''
+    selectedSpaceId.value =
+      modalTarget.value.spaceId || spacesStore.personalSpace?.id || availableSpaces.value[0]?.id || ''
+    targetPathInput.value = modalTarget.value.targetPath || '/'
   }
 })
 
 async function onSubmit() {
-  if (!urlInput.value || !modalTarget.value.spaceId) return
+  if (!urlInput.value || !selectedSpaceId.value) return
   submitting.value = true
   errorMsg.value = ''
   try {
+    const normalizedPath = targetPathInput.value.startsWith('/')
+      ? targetPathInput.value
+      : `/${targetPathInput.value}`
     await submitJob({
       url: urlInput.value,
-      spaceId: modalTarget.value.spaceId,
-      targetPath: modalTarget.value.targetPath,
+      spaceId: selectedSpaceId.value,
+      targetPath: normalizedPath || '/',
       filename: filenameInput.value || undefined
     })
     urlInput.value = ''
@@ -96,7 +118,7 @@ async function onSubmit() {
 .ui-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -104,10 +126,11 @@ async function onSubmit() {
 }
 .ui-modal {
   width: min(520px, 92vw);
-  background: var(--oc-color-background-default, #ffffff);
-  color: var(--oc-color-text-default, #0f172a);
+  background: var(--oc-role-surface, #ffffff);
+  color: var(--oc-role-on-surface, #0f172a);
+  border: 1px solid var(--oc-role-outline-variant, #cbd5e1);
   border-radius: 8px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
   overflow: hidden;
 }
 .ui-modal-header {
@@ -115,19 +138,20 @@ async function onSubmit() {
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--oc-color-border, #e2e8f0);
+  border-bottom: 1px solid var(--oc-role-outline-variant, #e2e8f0);
 }
 .ui-modal-header h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-btn-icon {
   border: none;
   background: transparent;
   font-size: 20px;
   cursor: pointer;
-  color: inherit;
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-modal-body {
   padding: 16px 18px;
@@ -143,18 +167,16 @@ async function onSubmit() {
 .ui-field label {
   font-size: 13px;
   font-weight: 500;
+  color: var(--oc-role-on-surface, #0f172a);
 }
-.ui-field input {
+.ui-field input,
+.ui-field select {
   padding: 8px 10px;
-  border: 1px solid var(--oc-color-border, #cbd5e1);
+  border: 1px solid var(--oc-role-outline, #cbd5e1);
   border-radius: 6px;
   font-size: 14px;
-}
-.ui-target-preview {
-  font-size: 13px;
-  padding: 8px 10px;
-  background: var(--oc-color-background-muted, #f8fafc);
-  border-radius: 6px;
+  background: var(--oc-role-surface, #ffffff);
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-error {
   margin: 0;
@@ -177,12 +199,12 @@ async function onSubmit() {
 }
 .ui-btn-secondary {
   background: transparent;
-  border-color: var(--oc-color-border, #cbd5e1);
-  color: inherit;
+  border-color: var(--oc-role-outline, #cbd5e1);
+  color: var(--oc-role-on-surface, #0f172a);
 }
 .ui-btn-primary {
-  background: #2563eb;
-  color: #ffffff;
+  background: var(--oc-role-primary, #2563eb);
+  color: var(--oc-role-on-primary, #ffffff);
 }
 .ui-btn-primary:disabled {
   opacity: 0.6;
