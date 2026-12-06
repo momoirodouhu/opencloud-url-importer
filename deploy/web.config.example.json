@@ -1,0 +1,8 @@
+{
+  "external_apps": [
+    {
+      "id": "url-importer",
+      "path": "/apps/url-importer/index.js"
+    }
+  ]
+}

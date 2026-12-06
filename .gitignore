@@ -1,0 +1,18 @@
+# Binaries & build artifacts
+backend/bin/
+backend/server
+*.exe
+
+# Local data & temp files
+data/
+*.db
+*.sqlite
+*.tmp
+
+# Env files
+.env
+.env.local
+
+# Node / Extension
+node_modules/
+extension/dist/
