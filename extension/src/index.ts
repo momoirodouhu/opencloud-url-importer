@@ -1,17 +1,12 @@
 import { computed } from 'vue'
 import {
   defineWebApplication,
-  useAuthStore,
-  useResourcesStore,
-  useSpacesStore,
   type AppMenuItemExtension,
   type CustomComponentExtension,
-  type Extension,
-  type FloatingActionButtonExtension
+  type Extension
 } from '@opencloud-eu/web-pkg'
 import GlobalProgress from './components/GlobalProgress.vue'
 import JobsView from './components/JobsView.vue'
-import { useUrlImporter } from './composables/useUrlImporter'
 
 export default defineWebApplication({
   setup() {
@@ -35,41 +30,11 @@ export default defineWebApplication({
     ]
 
     const extensions = computed<Extension[]>(() => {
-      const globalProgressExt: CustomComponentExtension = {
-        id: 'url-importer-global-progress',
+      const headerProgressExt: CustomComponentExtension = {
+        id: 'url-importer-header-widget',
         type: 'customComponent',
-        extensionPointIds: ['app.runtime.global-progress-bar'],
+        extensionPointIds: ['app.runtime.header.right'],
         content: GlobalProgress
-      }
-
-      const fabExt: FloatingActionButtonExtension = {
-        id: 'url-importer-fab',
-        type: 'floatingActionButton',
-        label: () => 'URL からインポート',
-        tooltip: () => '外部 URL から現在のフォルダへファイルを保存',
-        icon: 'link',
-        mode: () => 'handler',
-        isVisible: () => {
-          const authStore = useAuthStore()
-          return Boolean(authStore.accessToken)
-        },
-        handler: () => {
-          const resourcesStore = useResourcesStore()
-          const spacesStore = useSpacesStore()
-          const { openImportModal } = useUrlImporter()
-
-          const currentFolder = resourcesStore.currentFolder
-          const spaceId = spacesStore.currentSpace?.id || spacesStore.personalSpace?.id || ''
-          const targetPath = currentFolder?.path || '/'
-          const spaceName =
-            spacesStore.currentSpace?.name || spacesStore.spaces.find((s) => s.id === spaceId)?.name
-
-          openImportModal({
-            spaceId,
-            targetPath,
-            spaceName
-          })
-        }
       }
 
       const appMenuExt: AppMenuItemExtension = {
@@ -81,7 +46,7 @@ export default defineWebApplication({
         path: '/url-importer'
       }
 
-      return [globalProgressExt, fabExt, appMenuExt]
+      return [headerProgressExt, appMenuExt]
     })
 
     return {
