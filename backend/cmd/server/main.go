@@ -51,7 +51,7 @@ func main() {
 	defer st.Close()
 
 	oc := opencloud.NewClient(cfg.OpenCloudInternalURL, cfg.HTTPTimeout)
-	safeClient := security.NewSafeHTTPClient(cfg.HTTPTimeout)
+	safeClient := security.NewSafeHTTPClientWithAllowlist(cfg.HTTPTimeout, cfg.SSRFAllowedCIDRs)
 
 	capCtx, capCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	tusSupport, err := oc.GetTUSSupport(capCtx)

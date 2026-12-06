@@ -72,3 +72,45 @@ func TestSafeHTTPClientBlocksLoopback(t *testing.T) {
 		t.Fatalf("expected ErrBlockedAddress, got %v", err)
 	}
 }
+
+func TestIsAllowedAddr(t *testing.T) {
+	allowed := []netip.Prefix{
+		netip.MustParsePrefix("10.200.0.10/32"),
+		netip.MustParsePrefix("10.43.13.107/32"),
+	}
+	cases := []struct {
+		ip   string
+		want bool
+	}{
+		{"10.200.0.10", true},
+		{"10.43.13.107", true},
+		{"10.200.0.11", false},
+		{"192.168.1.1", false},
+		{"127.0.0.1", false},
+		{"8.8.8.8", true},
+	}
+	for _, tc := range cases {
+		addr := netip.MustParseAddr(tc.ip)
+		if got := IsAllowedAddr(addr, allowed); got != tc.want {
+			t.Errorf("IsAllowedAddr(%s) = %v, want %v", tc.ip, got, tc.want)
+		}
+	}
+}
+
+func TestSafeHTTPClientAllowlist(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	allowed := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	client := NewSafeHTTPClientWithAllowlist(5*time.Second, allowed)
+	resp, err := client.Get(srv.URL)
+	if err != nil {
+		t.Fatalf("expected allowlisted loopback request to succeed, got %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+	}
+}

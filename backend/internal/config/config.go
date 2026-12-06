@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -9,13 +10,14 @@ import (
 
 // Config holds runtime configuration loaded from environment variables.
 type Config struct {
-	Port                string
+	Port                 string
 	OpenCloudInternalURL string
-	DataDir             string
-	MaxConcurrentJobs   int
-	AppTokenExpiry      string
-	MaxFileSizeBytes    int64
-	HTTPTimeout         time.Duration
+	DataDir              string
+	MaxConcurrentJobs    int
+	AppTokenExpiry       string
+	MaxFileSizeBytes     int64
+	HTTPTimeout          time.Duration
+	SSRFAllowedCIDRs     []netip.Prefix
 }
 
 // Load reads configuration from environment variables with defaults.
@@ -28,7 +30,30 @@ func Load() Config {
 		AppTokenExpiry:       getEnv("APP_TOKEN_EXPIRY", "24h"),
 		MaxFileSizeBytes:     getEnvInt64("MAX_FILE_SIZE_BYTES", 0),
 		HTTPTimeout:          time.Duration(getEnvInt("HTTP_TIMEOUT_SECONDS", 30)) * time.Second,
+		SSRFAllowedCIDRs:     parseCIDRs(getEnv("SSRF_ALLOWED_CIDRS", "")),
 	}
+}
+
+func parseCIDRs(raw string) []netip.Prefix {
+	if raw == "" {
+		return nil
+	}
+	var prefixes []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		token := strings.TrimSpace(part)
+		if token == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(token); err == nil {
+			prefixes = append(prefixes, p.Masked())
+			continue
+		}
+		if addr, err := netip.ParseAddr(token); err == nil {
+			addr = addr.Unmap()
+			prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+		}
+	}
+	return prefixes
 }
 
 func getEnv(key, fallback string) string {

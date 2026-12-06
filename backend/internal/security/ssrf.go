@@ -69,9 +69,31 @@ func IsPublicAddr(addr netip.Addr) bool {
 	return true
 }
 
+// IsAllowedAddr reports whether addr is permitted by allowedPrefixes or is a
+// globally routable unicast address.
+func IsAllowedAddr(addr netip.Addr, allowedPrefixes []netip.Prefix) bool {
+	addr = addr.Unmap()
+	if !addr.IsValid() {
+		return false
+	}
+	for _, prefix := range allowedPrefixes {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return IsPublicAddr(addr)
+}
+
 // NewSafeHTTPClient returns an http.Client whose connections are restricted to
 // public IP addresses at socket-dial time and across redirects.
 func NewSafeHTTPClient(timeout time.Duration) *http.Client {
+	return NewSafeHTTPClientWithAllowlist(timeout, nil)
+}
+
+// NewSafeHTTPClientWithAllowlist returns an http.Client whose connections are
+// restricted to public IP addresses or addresses matching allowedPrefixes at
+// socket-dial time and across redirects.
+func NewSafeHTTPClientWithAllowlist(timeout time.Duration, allowedPrefixes []netip.Prefix) *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   timeout,
 		KeepAlive: 30 * time.Second,
@@ -84,7 +106,7 @@ func NewSafeHTTPClient(timeout time.Duration) *http.Client {
 			if err != nil {
 				return fmt.Errorf("invalid remote IP %q: %w", host, err)
 			}
-			if !IsPublicAddr(addr) {
+			if !IsAllowedAddr(addr, allowedPrefixes) {
 				return fmt.Errorf("%w: %s", ErrBlockedAddress, addr.String())
 			}
 			return nil
